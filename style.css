@@ -170,3 +170,9 @@ h1{animation:rise 1s .25s both,blurin 1s .25s both}
 .brandband img{filter:drop-shadow(0 6px 10px rgba(7,52,50,.22));transition:transform .5s ease}
 .brandband img:hover,.brand:hover .navlogo{transform:translateY(-2px) scale(1.02)}
 @media(prefers-reduced-motion:reduce){.navlogo,.brandband img{transition:none}.brandband img:hover,.brand:hover .navlogo{transform:none}}
+
+.social{padding:70px 0 10px;text-align:center}.social .sub{color:var(--mut);margin:8px 0 26px}
+.soc{display:flex;gap:14px;justify-content:center;flex-wrap:wrap}
+.soc a{display:flex;align-items:center;gap:12px;background:var(--beige);color:var(--teal);padding:14px 24px;border-radius:99px;text-align:left;transition:transform .2s,background .2s}
+.soc a:hover{transform:translateY(-2px);background:var(--teal);color:#fff}
+.soc b{display:block;font-weight:500}.soc small{display:block;opacity:.75;font-size:13px}
