@@ -109,6 +109,13 @@ function upiHelp(root){
   a.addEventListener("click", () => { let left = false; const h = () => { if (document.hidden) left = true; }; document.addEventListener("visibilitychange", h);
     setTimeout(() => { document.removeEventListener("visibilitychange", h); if (!left) n.style.display = "block"; }, 2000); });
 }
+
+/* separate buttons for each UPI app: the plain upi:// link often opens WhatsApp Pay on Indian phones */
+function appLinks(u){
+  const q = u.replace(/^upi:\/\/pay\?/, "");
+  return [["Google Pay", "tez://upi/pay?" + q], ["PhonePe", "phonepe://pay?" + q], ["Paytm", "paytmmp://pay?" + q], ["BHIM", "intent://pay?" + q + "#Intent;scheme=upi;package=in.org.npci.upiapp;end"]]
+    .map(a => `<a href="${a[1].replace(/&/g, "&amp;")}">${a[0]}</a>`).join("");
+}
 const upiLink = () => `upi://pay?pa=${encodeURIComponent(payTo().upiId)}&pn=${encodeURIComponent(payTo().payeeName)}&am=${Number(bk.med.amount).toFixed(2)}&cu=INR&tn=${encodeURIComponent("Medicines")}`;
 function medBox() {
   const m = bk.med; if (!m || bk.status !== "confirmed") return "";
@@ -117,6 +124,7 @@ function medBox() {
   if (!u.upiId) return `<div class="pay"><h2>Medicine payment</h2><div class="amt">₹${esc(m.amount)}</div><p class="small">${m.note ? esc(m.note) + ". " : ""}Please contact the clinic to pay.${contact()}</p></div>`;
   return `<div class="pay"><h2>Medicine payment</h2><div class="amt">₹${esc(m.amount)}</div>${m.note ? `<p class="small">${esc(m.note)}</p>` : ""}
     <a class="pb paylink" href="${esc(upiLink())}">Pay ₹${esc(m.amount)} with UPI app</a>
+    <p class="small paylink" style="margin:6px 0 0">Phone opens WhatsApp? Tap your own app:</p><div class="paylink" style="gap:8px;justify-content:center;flex-wrap:wrap;margin:6px 0">${appLinks(upiLink()).replace(/<a /g, '<a style="border:1px solid #cfd8d6;border-radius:99px;padding:6px 14px;font-size:14px;text-decoration:none;color:inherit" ')}</div>
     <div id="mq" aria-label="UPI QR code"></div>
     <p class="small">Pay to <b>${esc(u.payeeName)}</b><span class="u">${esc(u.upiId)}</span></p><button class="gb" id="mcp" style="padding:7px 16px;font-size:13.5px">Copy UPI ID</button>
     ${m.ref ? `<p class="small">You told us you paid (Ref ${esc(m.ref)}). The clinic will confirm shortly.</p>`
