@@ -15,9 +15,9 @@ CLINIC_NAME = "Heal 360 Online Clinic"
 SITE_URL = "https://www.heal360homoeopathy.com/"
 VIDEO_ENGINE = "daily"   # video: Daily account only (no relay). Needs the secret DAILY_BACKUP_KEY
 CLINIC_WHATSAPP = "917511136045"
-# WhatsApp messages to patients (confirmation, reminders, medicine payment): OFF until the clinic number is Connected and templates are approved (whatsapp-templates.md)
-WA_ENABLED = "false"
-WA_PHONE_ID = ""             # phone-number id from Meta WhatsApp Manager
+# WhatsApp messages to patients (confirmation, reminders, medicine payment): ON since 29 Nov 2026 (clinic number Connected, templates approved)
+WA_ENABLED = "true"
+WA_PHONE_ID = "1441507392384932"             # phone-number id from Meta WhatsApp Manager
 EMAIL_PROVIDER = "zeptomail"
 EMAIL_FROM = "care@heal360homoeopathy.com"
 ZEPTO_HOST = "cpaas.zoho.com"
