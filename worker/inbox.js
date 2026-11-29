@@ -82,7 +82,9 @@ export async function inboxWebhook(req, env, url, onNew) {
   }
   if (req.method !== "POST") return new Response("Not found", { status: 404 });
   const raw = await req.text();
-  if (!(await verifySignature(env, raw, req.headers.get("x-hub-signature-256")))) return new Response("Forbidden", { status: 403 });
+  /* Allowed if EITHER Meta's own signature is right OR the shared key set in Fast2SMS's webhook header (x-inbox-key = secret INBOX_KEY) is right. */
+  const keyOk = env.INBOX_KEY && safeEq(req.headers.get("x-inbox-key") || "", env.INBOX_KEY);
+  if (!keyOk && !(await verifySignature(env, raw, req.headers.get("x-hub-signature-256")))) return new Response("Forbidden", { status: 403 });
   let data = {}; try { data = JSON.parse(raw); } catch (e) {}
   let fresh = 0;
   for (const en of data.entry || []) for (const ch of en.changes || []) {
@@ -145,8 +147,10 @@ export async function inboxRoute(req, env, p, doc) {
     if (String(env.WA_ENABLED) !== "true" || !env.WA_PHONE_ID || !env.WA_TOKEN) throw err(503, "WhatsApp sending is not switched on yet.");
     const who = doc.name || "";
     const out = who ? `${msg}\n\n– ${who}, ${env.CLINIC_NAME || "the clinic"}` : msg;
-    const r = await fetch(`https://graph.facebook.com/v21.0/${encodeURIComponent(env.WA_PHONE_ID)}/messages`, {
-      method: "POST", headers: { Authorization: "Bearer " + env.WA_TOKEN, "Content-Type": "application/json" },
+    const base = String(env.WA_API_BASE || "https://graph.facebook.com/v21.0").replace(/\/+$/, "");      // same address and key style as whatsapp.js (Fast2SMS)
+    const auth = env.WA_AUTH_STYLE === "raw" ? env.WA_TOKEN : "Bearer " + env.WA_TOKEN;
+    const r = await fetch(`${base}/${encodeURIComponent(env.WA_PHONE_ID)}/messages`, {
+      method: "POST", headers: { Authorization: auth, "Content-Type": "application/json" },
       body: JSON.stringify({ messaging_product: "whatsapp", to: t.phone, type: "text", text: { body: out, preview_url: false } })
     });
     if (!r.ok) { console.log("inbox reply failed", r.status, (await r.text()).slice(0, 200)); throw err(502, "WhatsApp could not send this message. Please try again."); }
