@@ -49,6 +49,7 @@ async function unseal(env, s) {
   if (!s) return null;
   try { const [iv, ct] = s.split("."); return JSON.parse(dec.decode(await crypto.subtle.decrypt({ name: "AES-GCM", iv: unb64(iv) }, await dataKey(env), unb64(ct)))); } catch (e) { return null; }
 }
+const mKey = (phone, id) => "wa:m:" + phone + ":" + String(id).replace(/[^\w.-]/g, "").slice(0, 120);
 const load = async (env, phone) => unseal(env, await env.PUSH.get(tKey(phone)));
 const save = async (env, t) => env.PUSH.put(tKey(t.phone), await seal(env, t), { expirationTtl: ttl(env) });
 
@@ -67,6 +68,34 @@ function textOf(m) {
     case "sticker": return "[Sticker]";
     default: return "[Message – open it in WhatsApp]";
   }
+}
+
+/* pictures, files and voice notes: download from WhatsApp when they arrive (links expire after about a week) and keep them with the chat */
+const MEDIA_MAX = 4 * 1024 * 1024;
+async function fetchMedia(env, m) {
+  const o = m[m.type] || {}; if (!o.id && !o.url && !o.link) return null;
+  const base = String(env.WA_API_BASE || "https://graph.facebook.com/v21.0").replace(/\/+$/, "");
+  const auth = env.WA_AUTH_STYLE === "raw" ? env.WA_TOKEN : "Bearer " + env.WA_TOKEN;
+  const H = { Authorization: auth };
+  const grab = async url => { const r = await fetch(url, { headers: H }); return r.ok ? r : null; };
+  let r = null;
+  try {
+    const direct = o.url || o.link;
+    if (direct) r = (await fetch(direct).then(x => x.ok ? x : null).catch(() => null)) || await grab(direct);
+    if (!r && o.id) {
+      const first = await grab(`${base}/${encodeURIComponent(o.id)}`);
+      if (first) {
+        const ct = first.headers.get("content-type") || "";
+        if (/json/i.test(ct)) { const j = await first.json().catch(() => ({})); if (j.url) r = await grab(j.url); }
+        else r = first;
+      }
+    }
+    if (!r) { console.log("inbox media: could not download", m.type); return null; }
+    const buf = new Uint8Array(await r.arrayBuffer());
+    if (!buf.length || buf.length > MEDIA_MAX) { console.log("inbox media: empty or too large", buf.length); return null; }
+    const mime = String(o.mime_type || r.headers.get("content-type") || "application/octet-stream").split(";")[0].slice(0, 80);
+    return { data: b64(buf), mime, name: clip(o.filename || "", 120) };
+  } catch (e) { console.log("inbox media error", String(e).slice(0, 120)); return null; }
 }
 async function verifySignature(env, raw, header) {
   const secret = env.WA_APP_SECRET; if (!secret) return false;
@@ -96,7 +125,13 @@ export async function inboxWebhook(req, env, url, onNew, lookup) {
       if (t.msgs.some(x => x.id === m.id)) continue;                       // Meta can send the same message twice
       if (!t.doc && lookup) { try { t.doc = (await lookup(phone)) || ""; } catch (e) { t.doc = t.doc || ""; } }   // which doctor does this patient belong to? ("" = no booking yet)
       const at = (+m.timestamp || Math.floor(Date.now() / 1000)) * 1000;
-      t.msgs.push({ id: m.id, d: "in", text: textOf(m), at });
+      const msg = { id: m.id, d: "in", text: textOf(m), at };
+      if (["image", "video", "audio", "document", "sticker"].includes(m.type)) {
+        const f = await fetchMedia(env, m);
+        if (f) { await env.PUSH.put(mKey(phone, m.id), await seal(env, f), { expirationTtl: ttl(env) }); msg.media = { kind: m.type, mime: f.mime, name: f.name };
+          const cap = m[m.type] && m[m.type].caption; msg.text = cap ? clip(cap, 500) : ""; }
+      }
+      t.msgs.push(msg);
       t.name = names[phone] || t.name; t.lastIn = Math.max(t.lastIn || 0, at); t.unread = (t.unread || 0) + 1;
       t.msgs = t.msgs.slice(-200);
       await save(env, t); fresh++;
@@ -194,6 +229,14 @@ export async function inboxRoute(req, env, p, doc, docs = [], lookup = null, not
     if (!t.claim) t.claim = { id: doc.id, name: who, at: Date.now() };       // answering a chat means you are handling it
     await save(env, t);
     return json({ ok: true });
+  }
+  if (p === "/inbox/media" && M === "GET") {
+    const u = new URL(req.url), phone = phoneKey(u.searchParams.get("p") || ""), id = u.searchParams.get("id") || "";
+    const t = await load(env, phone); if (!t) throw err(404, "This chat was not found.");
+    guard(t);
+    const m = t.msgs.find(x => x.id === id && x.media); if (!m) throw err(404, "This file was not found.");
+    const f = await unseal(env, await env.PUSH.get(mKey(phone, id))); if (!f) throw err(404, "This file is no longer available.");
+    return json({ mime: f.mime, name: f.name, kind: m.media.kind, data: f.data });
   }
   throw err(404, "Not found.");
 }

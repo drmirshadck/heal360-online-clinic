@@ -44,6 +44,22 @@
     if (d.toDateString() === n.toDateString()) return d.toLocaleTimeString("en-IN", { hour: "numeric", minute: "2-digit" });
     return new Date(n - 864e5).toDateString() === d.toDateString() ? "Yesterday" : d.toLocaleDateString("en-IN", { day: "numeric", month: "short" });
   };
+
+  /* pictures, voice notes and files sent by the patient: fetched with the doctor's own login, shown inside the chat */
+  const mediaCache = {};
+  async function loadMedia(box, phone, api) {
+    for (const el of box.querySelectorAll(".med[data-mid]")) {
+      const id = el.dataset.mid, k = phone + ":" + id;
+      try {
+        let f = mediaCache[k]; if (!f) { const j = await api("/inbox/media?p=" + encodeURIComponent(phone) + "&id=" + encodeURIComponent(id)); const bin = Uint8Array.from(atob(j.data), c => c.charCodeAt(0)); f = mediaCache[k] = { url: URL.createObjectURL(new Blob([bin], { type: j.mime })), mime: j.mime, name: j.name }; }
+        const kind = el.dataset.k;
+        if (/^image\/(jpeg|png|gif|webp)$/.test(f.mime)) el.innerHTML = `<a href="${f.url}" target="_blank" rel="noopener"><img src="${f.url}" alt="Photo from patient" style="max-width:100%;max-height:260px;border-radius:10px;display:block"></a>`;
+        else if (kind === "audio" || /^audio\//.test(f.mime)) el.innerHTML = `<audio controls src="${f.url}" style="max-width:100%"></audio>`;
+        else if (kind === "video" && /^video\//.test(f.mime)) el.innerHTML = `<video controls src="${f.url}" style="max-width:100%;max-height:260px;border-radius:10px"></video>`;
+        else el.innerHTML = `<a href="${f.url}" download="${esc(f.name || el.dataset.n || "file")}" style="font-weight:700">⬇ ${esc(f.name || el.dataset.n || "Download file")}</a>`;
+      } catch (e) { el.textContent = "[File could not be loaded – open it in WhatsApp]"; }
+    }
+  }
   const label = t => t.name || ("+" + t.phone);
   /* who is this chat for?  mine = my patient, or I took it;  new = no booking found;  other = another doctor's */
   const kind = (t, meId) => (t.claim ? (t.claim.id === meId ? "mine" : "other") : (t.doc === meId ? "mine" : (t.doc ? "other" : "new")));
@@ -109,9 +125,9 @@ const atBottom = first || box.scrollHeight - box.scrollTop - box.clientHeight < 
       let lastDay = "", html = "";
       for (const m of j.msgs) {
         const d = new Date(m.at).toDateString(); if (d !== lastDay) { lastDay = d; html += `<div class="day">${esc(new Date(m.at).toLocaleDateString("en-IN", { weekday: "short", day: "numeric", month: "short" }))}</div>`; }
-        html += `<div class="b ${m.d}">${esc(m.text)}<small>${esc(new Date(m.at).toLocaleTimeString("en-IN", { hour: "numeric", minute: "2-digit" }))}${m.d === "out" ? (m.by ? " · " + esc(m.by) : "") + (m.st === "failed" ? " · not delivered" : m.st === "read" ? " · read" : m.st === "delivered" ? " · delivered" : " · sent") : ""}</small></div>`;
+        html += `<div class="b ${m.d}">${m.media ? `<div class="med" data-mid="${esc(m.id)}" data-k="${esc(m.media.kind)}" data-n="${esc(m.media.name || "")}">Loading ${esc(m.media.kind === "document" ? "file" : m.media.kind === "audio" ? "voice message" : m.media.kind)}…</div>` : ""}${m.text ? esc(m.text) : ""}<small>${esc(new Date(m.at).toLocaleTimeString("en-IN", { hour: "numeric", minute: "2-digit" }))}${m.d === "out" ? (m.by ? " · " + esc(m.by) : "") + (m.st === "failed" ? " · not delivered" : m.st === "read" ? " · read" : m.st === "delivered" ? " · delivered" : " · sent") : ""}</small></div>`;
       }
-      if (j.msgs.length !== lastCount) { box.innerHTML = html; lastCount = j.msgs.length; if (atBottom) box.scrollTop = box.scrollHeight; }
+      if (j.msgs.length !== lastCount) { box.innerHTML = html; lastCount = j.msgs.length; if (atBottom) box.scrollTop = box.scrollHeight; loadMedia(box, openPhone, api); }
       const c = root.querySelector("#wiCmp");
       if (!j.open) { c.innerHTML = `<div class="closed">More than 24 hours have passed since this patient's last message, so WhatsApp does not allow a normal reply now. You can call the patient, or wait for the patient to write again.<br><a class="wa" target="_blank" rel="noopener" href="https://wa.me/${esc(j.phone)}">Open in your own WhatsApp</a></div>`; return; }
       if (!c.querySelector("textarea")) {
