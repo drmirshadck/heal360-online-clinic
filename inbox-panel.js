@@ -57,7 +57,8 @@
         else if (kind === "audio" || /^audio\//.test(f.mime)) el.innerHTML = `<audio controls src="${f.url}" style="max-width:100%"></audio>`;
         else if (kind === "video" && /^video\//.test(f.mime)) el.innerHTML = `<video controls src="${f.url}" style="max-width:100%;max-height:260px;border-radius:10px"></video>`;
         else el.innerHTML = `<a href="${f.url}" download="${esc(f.name || el.dataset.n || "file")}" style="font-weight:700">⬇ ${esc(f.name || el.dataset.n || "Download file")}</a>`;
-      } catch (e) { el.textContent = "[File could not be loaded – open it in WhatsApp]"; }
+        if (el.dataset.retry) { const tx = el.parentNode.querySelector(".tx"); if (tx) tx.remove(); }
+      } catch (e) { if (el.dataset.retry) el.remove(); else el.textContent = "[File could not be loaded – open it in WhatsApp]"; }
     }
   }
   const label = t => t.name || ("+" + t.phone);
@@ -125,7 +126,7 @@ const atBottom = first || box.scrollHeight - box.scrollTop - box.clientHeight < 
       let lastDay = "", html = "";
       for (const m of j.msgs) {
         const d = new Date(m.at).toDateString(); if (d !== lastDay) { lastDay = d; html += `<div class="day">${esc(new Date(m.at).toLocaleDateString("en-IN", { weekday: "short", day: "numeric", month: "short" }))}</div>`; }
-        html += `<div class="b ${m.d}">${m.media ? `<div class="med" data-mid="${esc(m.id)}" data-k="${esc(m.media.kind)}" data-n="${esc(m.media.name || "")}">Loading ${esc(m.media.kind === "document" ? "file" : m.media.kind === "audio" ? "voice message" : m.media.kind)}…</div>` : ""}${m.text ? esc(m.text) : ""}<small>${esc(new Date(m.at).toLocaleTimeString("en-IN", { hour: "numeric", minute: "2-digit" }))}${m.d === "out" ? (m.by ? " · " + esc(m.by) : "") + (m.st === "failed" ? " · not delivered" : m.st === "read" ? " · read" : m.st === "delivered" ? " · delivered" : " · sent") : ""}</small></div>`;
+        html += `<div class="b ${m.d}">${m.media ? `<div class="med" data-mid="${esc(m.id)}" data-k="${esc(m.media.kind)}" data-n="${esc(m.media.name || "")}">Loading ${esc(m.media.kind === "document" ? "file" : m.media.kind === "audio" ? "voice message" : m.media.kind)}…</div>` : m.retry ? `<div class="med" data-mid="${esc(m.id)}" data-k="${esc(m.retry)}" data-n="${esc(m.rname || "")}" data-retry="1"></div>` : ""}${m.text ? (m.retry ? `<span class="tx">${esc(m.text)}</span>` : esc(m.text)) : ""}<small>${esc(new Date(m.at).toLocaleTimeString("en-IN", { hour: "numeric", minute: "2-digit" }))}${m.d === "out" ? (m.by ? " · " + esc(m.by) : "") + (m.st === "failed" ? " · not delivered" : m.st === "read" ? " · read" : m.st === "delivered" ? " · delivered" : " · sent") : ""}</small></div>`;
       }
       if (j.msgs.length !== lastCount) { box.innerHTML = html; lastCount = j.msgs.length; if (atBottom) box.scrollTop = box.scrollHeight; loadMedia(box, openPhone, api); }
       const c = root.querySelector("#wiCmp");
