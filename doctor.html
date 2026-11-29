@@ -430,7 +430,7 @@ async function medClear(btn) {
 
 /* ---------- timetable (own calendar) ---------- */
 const DAYS = [["1","Mon"],["2","Tue"],["3","Wed"],["4","Thu"],["5","Fri"],["6","Sat"],["0","Sun"]];
-let sched = null;
+let sched = null, spDate = "", spWins = null;
 async function loadTT() {
   try { if (!sched) sched = (await api("/schedule")).schedule; drawTT(); }
   catch (e) { $("tt").innerHTML = `<div class="empty">${esc(e.message)}</div>`; }
@@ -440,7 +440,19 @@ function drawTT() {
   const today = new Date().toLocaleDateString("en-CA", { timeZone: TZ });
   const leave = (s.leave || []).filter(l => (l.to || l.from) >= today);
   const thisMonth = today.slice(0, 7), lastMonth = (() => { const d = new Date(today + "T12:00:00Z"); d.setUTCMonth(d.getUTCMonth() - 1); return d.toISOString().slice(0, 7); })();
+  const wdOf = x => String(new Date(x + "T12:00:00Z").getUTCDay());
+  if (!spDate) spDate = today;
+  if (!spWins) spWins = ((s.special || {})[spDate] || wk[wdOf(spDate)] || []).map(w => [w[0], w[1]]);
   $("tt").innerHTML = `
+    <div class="card"><h3>Change one day only</h3>
+      <p class="note" style="margin-bottom:8px">Need different hours just for today or another day? Set them here. Your usual hours come back after that day.</p>
+      <label class="note" style="display:grid;gap:4px">Day<input type="date" id="spd" min="${today}" value="${spDate}"></label>
+      <div id="spw" style="margin-top:8px">${spWins.map((w, i) => `<div class="win"><input type="time" value="${w[0]}" data-si="${i}" data-e="0" aria-label="From"><span>to</span><input type="time" value="${w[1]}" data-si="${i}" data-e="1" aria-label="Until"><button class="x" data-sdel="${i}" aria-label="Remove">✕</button></div>`).join("") || `<span class="closed">Closed that day</span>`}</div>
+      <button class="add" id="spAdd" style="margin-top:6px">+ Add hours</button>
+      <div class="acts" style="margin-top:10px"><button class="btn" id="spSave">Save for this day</button>${(s.special || {})[spDate] ? `<button class="btn no" id="spClr">Back to usual hours</button>` : ""}</div>
+      ${Object.keys(s.special || {}).filter(d => d >= today).sort().length ? `<div style="margin-top:10px">${Object.keys(s.special).filter(d => d >= today).sort().map(d => `<div class="leave"><span><b>${esc(fmtD(d))}</b> · ${s.special[d].length ? esc(s.special[d].map(w => w[0] + "–" + w[1]).join(", ")) : "Closed"}</span><button class="x" data-spx="${d}">✕</button></div>`).join("")}</div>` : ""}
+      <p class="note" style="margin-top:8px">Bookings already made stay — cancel or reschedule them from Upcoming if needed.</p>
+    </div>
     <div class="card"><h3>Working hours</h3>
       ${DAYS.map(([k, n]) => `<div class="dayrow"><b>${n}</b><div class="wins">
         ${(wk[k] || []).map((w, i) => `<div class="win"><input type="time" value="${w[0]}" data-d="${k}" data-i="${i}" data-e="0" aria-label="${n} from"><span>to</span><input type="time" value="${w[1]}" data-d="${k}" data-i="${i}" data-e="1" aria-label="${n} until"><button class="x" data-del="${k}:${i}" aria-label="Remove">✕</button></div>`).join("") || `<span class="closed">Closed</span>`}
@@ -467,6 +479,19 @@ function drawTT() {
   tt.querySelectorAll("[data-del]").forEach(b => b.onclick = () => { const [d, i] = b.dataset.del.split(":"); wk[d].splice(+i, 1); drawTT(); });
   tt.querySelectorAll("[data-add]").forEach(b => b.onclick = () => { const d = b.dataset.add; (wk[d] = wk[d] || []).push((wk[d] || []).length ? ["17:00", "20:00"] : ["10:00", "13:00"]); drawTT(); });
   tt.querySelectorAll("[data-lv]").forEach(b => b.onclick = () => { const [f, t] = b.dataset.lv.split("|"); s.leave = (s.leave || []).filter(l => !(l.from === f && (l.to || l.from) === t)); drawTT(); });
+  const pick = x => { spDate = x; spWins = ((s.special || {})[x] || wk[wdOf(x)] || []).map(w => [w[0], w[1]]); drawTT(); };
+  $("spd").onchange = () => $("spd").value && pick($("spd").value);
+  tt.querySelectorAll("[data-si]").forEach(i => i.onchange = () => { spWins[+i.dataset.si][+i.dataset.e] = i.value; });
+  tt.querySelectorAll("[data-sdel]").forEach(b => b.onclick = () => { spWins.splice(+b.dataset.sdel, 1); drawTT(); });
+  $("spAdd").onclick = () => { spWins.push(spWins.length ? ["17:00", "20:00"] : ["10:00", "13:00"]); drawTT(); };
+  tt.querySelectorAll("[data-spx]").forEach(b => b.onclick = () => saveSpecial(b.dataset.spx, null));
+  $("spSave").onclick = () => { for (const w of spWins) if (!w[0] || !w[1] || w[0] >= w[1]) return toast("The end time must be after the start time."); saveSpecial(spDate, spWins); };
+  if ($("spClr")) $("spClr").onclick = () => saveSpecial(spDate, null);
+  async function saveSpecial(day, wins) {
+    const sp = Object.assign({}, s.special || {}); if (wins) sp[day] = wins; else delete sp[day];
+    try { sched = (await api("/schedule", { method: "POST", body: JSON.stringify({ schedule: { special: sp } }) })).schedule; spWins = null; drawTT(); toast(wins ? "Saved. Patients see these times for that day." : "Back to your usual hours for that day."); }
+    catch (e) { toast(e.message); }
+  }
   tt.querySelectorAll("[data-exp]").forEach(b => b.onclick = () => exportMonth(b.dataset.exp, b));
   $("addLeave").onclick = () => {
     const f = $("lf").value, t = $("lt").value || f;

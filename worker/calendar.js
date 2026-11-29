@@ -177,7 +177,8 @@ export class Calendar {
     for (let guard = 0; day <= lastDay && guard < 400; guard++, day = addDays(day, 1)) {
       if (leave.some(l => day >= l.from && day <= (l.to || l.from))) continue;
       const wd = String(new Date(day + "T12:00:00Z").getUTCDay());
-      const wins = (s.week || {})[wd] || [];
+      const sp = s.special && s.special[day];            // a one-day change of hours (empty list = closed that day)
+      const wins = Array.isArray(sp) ? sp : ((s.week || {})[wd] || []);
       let count = s.maxPerDay > 0 ? busy.filter(b => localDate(b.start, s.tz) === day).length : 0;
       for (const w of wins) {
         if (!Array.isArray(w) || !/^\d\d:\d\d$/.test(w[0]) || !/^\d\d:\d\d$/.test(w[1])) continue;
@@ -421,6 +422,14 @@ function cleanSchedule(n, cur) {
   }
   if (n.leave !== undefined) out.leave = (Array.isArray(n.leave) ? n.leave : []).filter(l => l && /^\d{4}-\d{2}-\d{2}$/.test(l.from || "") && (!l.to || (/^\d{4}-\d{2}-\d{2}$/.test(l.to) && l.to >= l.from)))
     .slice(0, 100).map(l => ({ from: l.from, to: l.to || l.from, note: String(l.note || "").slice(0, 80) }));
+  if (n.special !== undefined && n.special && typeof n.special === "object") {
+    out.special = {};
+    const today = new Date(Date.now() - 2 * DAY).toISOString().slice(0, 10);
+    for (const [d, wins] of Object.entries(n.special).slice(0, 120)) {
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(d) || d < today || !Array.isArray(wins)) continue;
+      out.special[d] = wins.filter(w => Array.isArray(w) && hm(w[0]) && hm(w[1]) && w[0] < w[1]).slice(0, 6).map(w => [w[0], w[1]]);
+    }
+  }
   if (n.blocks !== undefined) out.blocks = (Array.isArray(n.blocks) ? n.blocks : []).filter(b => b && !isNaN(Date.parse(b.start)) && Date.parse(b.end) > Date.parse(b.start))
     .slice(0, 100).map(b => ({ start: new Date(b.start).toISOString(), end: new Date(b.end).toISOString(), note: String(b.note || "").slice(0, 80) }));
   if (n.gap !== undefined) out.gap = clampInt(n.gap, 0, 120, cur.gap);
@@ -438,7 +447,7 @@ function cleanSchedule(n, cur) {
 }
 function savedOnly(cur) {
   // everything except tz / defaultLength comes from the doctor; keep current values so a partial save doesn't reset others
-  const o = {}; for (const k of ["week", "leave", "blocks", "gap", "notice", "ahead", "maxPerDay", "types"]) if (cur[k] !== undefined) o[k] = cur[k];
+  const o = {}; for (const k of ["week", "special", "leave", "blocks", "gap", "notice", "ahead", "maxPerDay", "types"]) if (cur[k] !== undefined) o[k] = cur[k];
   return o;
 }
 
