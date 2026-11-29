@@ -70,7 +70,7 @@
       const un = a => a.reduce((n, t) => n + (t.unread || 0), 0);
       const shown = filter === "mine" ? mine : filter === "new" ? fresh : threads;
       const btn = (k, text, arr) => `<button data-f="${k}" aria-pressed="${filter === k}">${text}${un(arr) ? " (" + un(arr) + ")" : ""}</button>`;
-      root.innerHTML = `<div class="ft">${btn("mine", "My patients", mine)}${btn("new", "New enquiries", fresh)}${btn("all", "Everyone", threads)}</div>` +
+      root.innerHTML = `<div class="ft">${btn("mine", "My patients", mine)}${btn("new", "New enquiries", fresh)}${btn("all", "All", threads)}</div>` +
         (shown.length ? shown.map(t => {
           const k = kind(t, meId);
           const chips = (t.docName ? `<span class="chip ${k === "mine" ? "mine" : "other"}">${esc(t.docName)}'s patient</span>` : `<span class="chip new">New enquiry</span>`) + (t.claim ? `<span class="chip ${t.claim.id === meId ? "mine" : "other"}">${t.claim.id === meId ? "You are handling this" : "Handling: " + esc(t.claim.name)}</span>` : "");
@@ -96,13 +96,16 @@
       const k = kind(j, meId);
       root.querySelector("#wiSub").textContent = "+" + j.phone + " · " + (j.docName ? j.docName + "'s patient" : "New enquiry (no booking yet)");
       const cl = root.querySelector("#wiClaim");
-      cl.innerHTML = j.claim
-        ? `<div class="claim"><span>${j.claim.id === meId ? "<b>You</b> are handling this chat." : "<b>" + esc(j.claim.name) + "</b> is handling this chat."}</span>${j.claim.id === meId ? `<button class="ghost" id="wiRel">Release</button>` : ""}</div>`
-        : `<div class="claim"><span>${k === "new" ? "Nobody has taken this message yet." : "Not taken yet."}</span><button id="wiTake">I'll take this</button></div>`;
-      const tk = cl.querySelector("#wiTake"), rl = cl.querySelector("#wiRel");
-      if (tk) tk.onclick = async () => { tk.disabled = true; try { await api("/inbox/claim", { method: "POST", body: JSON.stringify({ phone: openPhone }) }); toast("This chat is yours now."); await chat(false); } catch (e) { toast(e.message); tk.disabled = false; } };
-      if (rl) rl.onclick = async () => { rl.disabled = true; try { await api("/inbox/claim", { method: "POST", body: JSON.stringify({ phone: openPhone, release: true }) }); await chat(false); } catch (e) { toast(e.message); rl.disabled = false; } };
-      const atBottom = first || box.scrollHeight - box.scrollTop - box.clientHeight < 80;
+      const tr = (j.others && j.others.length && (j.claim ? j.claim.id === meId : (!j.doc || j.doc === meId)) && j.claim) || (j.others && j.others.length && !j.claim && j.doc === meId)
+? `<div class="claim" style="margin-top:-2px"><span>Hand this patient to:</span><span style="display:flex;gap:6px"><select id="wiTo" style="font:inherit;border:1.5px solid var(--line);border-radius:10px;padding:6px">${j.others.map(o => `<option value="${esc(o.id)}">${esc(o.name)}</option>`).join("")}</select><button class="ghost" id="wiTr">Transfer</button></span></div>` : "";
+cl.innerHTML = (j.claim
+? `<div class="claim"><span>${j.claim.id === meId ? "<b>You</b> are handling this chat." : "<b>" + esc(j.claim.name) + "</b> is handling this chat."}${j.claim.from ? " (passed on by " + esc(j.claim.from) + ")" : ""}</span>${j.claim.id === meId ? `<button class="ghost" id="wiRel">Release</button>` : ""}</div>`
+: `<div class="claim"><span>${k === "new" ? "Nobody has taken this message yet." : "Not taken yet."}</span><button id="wiTake">I'll take this</button></div>`) + tr;
+const tk = cl.querySelector("#wiTake"), rl = cl.querySelector("#wiRel"), tb = cl.querySelector("#wiTr");
+if (tb) tb.onclick = async () => { const to = cl.querySelector("#wiTo").value, nm = cl.querySelector("#wiTo").selectedOptions[0].textContent; if (!confirm("Pass this patient to " + nm + "? You will no longer see this chat.")) return; tb.disabled = true; try { await api("/inbox/transfer", { method: "POST", body: JSON.stringify({ phone: openPhone, to }) }); toast("Passed to " + nm + "."); openPhone = ""; list(true); } catch (e) { toast(e.message); tb.disabled = false; } };
+if (tk) tk.onclick = async () => { tk.disabled = true; try { await api("/inbox/claim", { method: "POST", body: JSON.stringify({ phone: openPhone }) }); toast("This chat is yours now."); await chat(false); } catch (e) { toast(e.message); tk.disabled = false; } };
+if (rl) rl.onclick = async () => { rl.disabled = true; try { await api("/inbox/claim", { method: "POST", body: JSON.stringify({ phone: openPhone, release: true }) }); await chat(false); } catch (e) { toast(e.message); rl.disabled = false; } };
+const atBottom = first || box.scrollHeight - box.scrollTop - box.clientHeight < 80;
       let lastDay = "", html = "";
       for (const m of j.msgs) {
         const d = new Date(m.at).toDateString(); if (d !== lastDay) { lastDay = d; html += `<div class="day">${esc(new Date(m.at).toLocaleDateString("en-IN", { weekday: "short", day: "numeric", month: "short" }))}</div>`; }

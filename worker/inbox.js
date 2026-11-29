@@ -115,8 +115,13 @@ export async function inboxWebhook(req, env, url, onNew, lookup) {
 export const isInboxPath = p => p.startsWith("/inbox/");
 
 /* doc = the doctor who is logged in (checked by the main worker with her own PIN session) */
-export async function inboxRoute(req, env, p, doc, docs = [], lookup = null) {
+export async function inboxRoute(req, env, p, doc, docs = [], lookup = null, notify = null) {
   const nameOf = id => (docs.find(d => d.id === id) || {}).name || "";
+  /* a chat belongs to the doctor handling it, else the patient's own doctor; with nobody (a new enquiry) every doctor may see it */
+  const owner = t => (t.claim && t.claim.id) || t.doc || "";
+  const mine = t => { const o = owner(t); return !o || o === doc.id; };
+  const guard = t => { if (!mine(t)) throw err(403, "This chat belongs to another doctor."); };
+  const others = docs.filter(d => d.id !== doc.id).map(d => ({ id: d.id, name: d.name }));
   const M = req.method;
   const body = async () => { try { return await req.json(); } catch (e) { throw err(400, "Bad request."); } };
   if (p === "/inbox/threads" && M === "GET") {
@@ -125,6 +130,7 @@ export async function inboxRoute(req, env, p, doc, docs = [], lookup = null) {
     for (const k of l.keys) {
       const t = await unseal(env, await env.PUSH.get(k.name)); if (!t || !t.msgs.length) continue;
       if (t.doc === undefined && lookup && looked < 10) { looked++; try { t.doc = (await lookup(t.phone)) || ""; await save(env, t); } catch (e) {} }   // older chats: find the patient's doctor once
+      if (!mine(t)) continue;
       const last = t.msgs[t.msgs.length - 1];
       rows.push({ phone: t.phone, name: t.name || "", unread: t.unread || 0, last: clip(last.text, 90), lastDir: last.d, at: last.at, open: Date.now() - (t.lastIn || 0) < WINDOW_MS,
         doc: t.doc || "", docName: nameOf(t.doc), claim: t.claim || null });
@@ -135,26 +141,40 @@ export async function inboxRoute(req, env, p, doc, docs = [], lookup = null) {
   if (p === "/inbox/thread" && M === "GET") {
     const phone = phoneKey(new URL(req.url).searchParams.get("p"));
     const t = await load(env, phone); if (!t) throw err(404, "This chat was not found.");
+    guard(t);
     if (t.unread) { t.unread = 0; await save(env, t); }
-    return json({ phone: t.phone, name: t.name || "", msgs: t.msgs, open: Date.now() - (t.lastIn || 0) < WINDOW_MS, until: (t.lastIn || 0) + WINDOW_MS,
+    return json({ phone: t.phone, name: t.name || "", others, msgs: t.msgs, open: Date.now() - (t.lastIn || 0) < WINDOW_MS, until: (t.lastIn || 0) + WINDOW_MS,
       doc: t.doc || "", docName: nameOf(t.doc), claim: t.claim || null, meId: doc.id || "" });
   }
   if (p === "/inbox/read" && M === "POST") {
     const { phone } = await body(); const t = await load(env, phone);
+    if (t) guard(t);
     if (t && t.unread) { t.unread = 0; await save(env, t); }
     return json({ ok: true });
   }
   if (p === "/inbox/claim" && M === "POST") {                // "I'll take this" / "Release"
     const { phone, release } = await body();
     const t = await load(env, phone); if (!t) throw err(404, "This chat was not found.");
+    guard(t);
     if (release) { if (t.claim && t.claim.id === doc.id) { delete t.claim; await save(env, t); } return json({ ok: true, claim: t.claim || null }); }
     if (t.claim && t.claim.id !== doc.id) throw err(409, (t.claim.name || "Another doctor") + " is already handling this chat.");
     t.claim = { id: doc.id, name: doc.name || "", at: Date.now() }; await save(env, t);
     return json({ ok: true, claim: t.claim });
   }
+  if (p === "/inbox/transfer" && M === "POST") {            // hand this patient to another doctor: only she can then see and reply
+    const { phone, to } = await body();
+    const t = await load(env, phone); if (!t) throw err(404, "This chat was not found.");
+    guard(t);
+    const target = docs.find(d => d.id === to);
+    if (!target || target.id === doc.id) throw err(400, "Please choose another doctor.");
+    t.claim = { id: target.id, name: target.name || "", at: Date.now(), from: doc.name || "" }; await save(env, t);
+    if (notify) { try { await notify([target.id]); } catch (e) {} }
+    return json({ ok: true });
+  }
   if (p === "/inbox/reply" && M === "POST") {
     const { phone, text } = await body();
     const t = await load(env, phone); if (!t) throw err(404, "This chat was not found.");
+    guard(t);
     const msg = String(text || "").trim().slice(0, 1500);
     if (!msg) throw err(400, "Please write a message.");
     if (Date.now() - (t.lastIn || 0) >= WINDOW_MS) throw err(409, "More than 24 hours have passed since the patient's last message, so WhatsApp does not allow a normal reply now. Please ask the patient to message again, or send a booking link by call.");

@@ -89,7 +89,7 @@ async function route(req, env, url, fromSite, ctx) {
   if (!own && isBookPath(p)) return bookRoute(req, url, p, async id => { const d = doctors(env).find(x => x.id === id) || (doctors(env).length === 1 ? doctors(env)[0] : null); return d && d.calKey ? { key: d.calKey, username: "" } : null; }, env.PUSH);
 
   const doc = await requireSession(req, env);
-  if (isInboxPath(p)) return inboxRoute(req, env, p, doc, doctors(env), ph => doctorForPhone(env, ph));   // WhatsApp inbox: every doctor opens it with her own PIN
+  if (isInboxPath(p)) return inboxRoute(req, env, p, doc, doctors(env), ph => doctorForPhone(env, ph), ids => waAlert(env, ctx, ids));   // WhatsApp inbox: every doctor opens it with her own PIN
   if (own && isOwnDoctor(p)) return ownDoctor(req, env, url, p, doc, hooks(env, ctx));
   if (p === "/bookings" && M === "GET") return bookings(env, doc);
   if (p === "/confirm" && M === "POST") {
