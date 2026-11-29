@@ -49,6 +49,18 @@ function copyFrom(btn, id) {
 }
 ov.querySelectorAll("[data-copy]").forEach(b => b.onclick = () => copyFrom(b, b.dataset.copy));
 
+
+/* UPI app opener help: some in-app browsers (Instagram, Facebook, Gmail) block UPI links; tell the patient what to do */
+function upiHelp(root){
+  const a = root.querySelector(".paylink"); if (!a || a._h) return; a._h = 1;
+  const inApp = /Instagram|FBAN|FBAV|FB_IAB|Snapchat|Line\/|GSA\/|; wv\)|Gmail/i.test(navigator.userAgent);
+  const n = document.createElement("p"); n.className = "small"; n.style.cssText = "margin:8px 0 0;color:#8a4b00;display:none;text-align:center";
+  n.innerHTML = "If your UPI app did not open, this page may be inside another app (Instagram, Facebook, WhatsApp, Gmail). Tap the <b>⋮</b> or share menu and choose <b>Open in Chrome / Safari</b>. Or copy the UPI ID below and pay from your UPI app, or scan the QR code from another phone.";
+  a.insertAdjacentElement("afterend", n);
+  if (inApp) n.style.display = "block";
+  a.addEventListener("click", () => { let left = false; const h = () => { if (document.hidden) left = true; }; document.addEventListener("visibilitychange", h);
+    setTimeout(() => { document.removeEventListener("visibilitychange", h); if (!left) n.style.display = "block"; }, 2000); });
+}
 const upiLink = () => `upi://pay?pa=${encodeURIComponent(PAY().upiId)}&pn=${encodeURIComponent(PAY().payeeName)}&am=${type().fee.toFixed(2)}&cu=INR&tn=${encodeURIComponent(type().name)}`;
 function prog() { SR.querySelectorAll(".prog i").forEach((i, k) => i.classList.toggle("on", k <= Math.min(Math.max(st.step, 0), 2))); }
 
@@ -106,7 +118,7 @@ function render() {
       <label class="f" for="utr">UPI transaction reference (optional, helps us verify faster)<input id="utr" inputmode="numeric" value="${esc(st.utr)}" placeholder="12-digit reference from your UPI app"></label>
       <p class="err" id="e"></p>
       <div class="sheet-actions"><button class="btn btn-ghost" id="back">Back</button><button class="btn btn-solid" id="paid">I've paid · choose time</button></div>`;
-    drawQR();
+    drawQR(); upiHelp(box);
     $("#cu", box).onclick = e => copyFrom(e.target, "upi");
     $("#back", box).onclick = () => { st.step = 0; render(); };
     $("#paid", box).onclick = () => {

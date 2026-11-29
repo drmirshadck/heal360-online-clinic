@@ -83,7 +83,7 @@ function show(msg) {
     ${bk.canChange ? `<div class="row"><button class="btn btn-solid" id="ch">Change time</button><button class="btn btn-danger" id="cx">Cancel appointment</button></div>`
       : (!gone ? `<p class="small">This appointment can no longer be changed online.${contact()}</p>` : `<a class="btn btn-solid" href="./#book">Book a new appointment</a>`)}`;
   const ch = document.getElementById("ch"), cx = document.getElementById("cx");
-  const mq = document.getElementById("mq"); if (mq) { try { const q = qrcode(0, "M"); q.addData(upiLink()); q.make(); mq.innerHTML = q.createImgTag(5, 0, "UPI QR code"); } catch (e) {} }
+  upiHelp(document); const mq = document.getElementById("mq"); if (mq) { try { const q = qrcode(0, "M"); q.addData(upiLink()); q.make(); mq.innerHTML = q.createImgTag(5, 0, "UPI QR code"); } catch (e) {} }
   const cp = document.getElementById("mcp"); if (cp) cp.onclick = () => { try { navigator.clipboard.writeText(payTo().upiId); cp.textContent = "Copied ✓"; } catch (e) {} };
   const mp = document.getElementById("mpaid"); if (mp) mp.onclick = async () => {
     const ref = (document.getElementById("mref").value || "").replace(/\D/g, ""), er = document.getElementById("mer");
@@ -97,6 +97,18 @@ function show(msg) {
 }
 /* medicine payment: pays the UPI of THIS doctor only (from config.js), never a shared account */
 const payTo = () => ({ upiId: (DOC && DOC.upiId) || (S.payment && S.payment.upiId) || "", payeeName: (DOC && DOC.payeeName) || (S.payment && S.payment.payeeName) || DOC.name });
+
+/* UPI app opener help: some in-app browsers (Instagram, Facebook, Gmail) block UPI links; tell the patient what to do */
+function upiHelp(root){
+  const a = root.querySelector(".paylink"); if (!a || a._h) return; a._h = 1;
+  const inApp = /Instagram|FBAN|FBAV|FB_IAB|Snapchat|Line\/|GSA\/|; wv\)|Gmail/i.test(navigator.userAgent);
+  const n = document.createElement("p"); n.className = "small"; n.style.cssText = "margin:8px 0 0;color:#8a4b00;display:none;text-align:center";
+  n.innerHTML = "If your UPI app did not open, this page may be inside another app (Instagram, Facebook, WhatsApp, Gmail). Tap the <b>⋮</b> or share menu and choose <b>Open in Chrome / Safari</b>. Or copy the UPI ID below and pay from your UPI app, or scan the QR code from another phone.";
+  a.insertAdjacentElement("afterend", n);
+  if (inApp) n.style.display = "block";
+  a.addEventListener("click", () => { let left = false; const h = () => { if (document.hidden) left = true; }; document.addEventListener("visibilitychange", h);
+    setTimeout(() => { document.removeEventListener("visibilitychange", h); if (!left) n.style.display = "block"; }, 2000); });
+}
 const upiLink = () => `upi://pay?pa=${encodeURIComponent(payTo().upiId)}&pn=${encodeURIComponent(payTo().payeeName)}&am=${Number(bk.med.amount).toFixed(2)}&cu=INR&tn=${encodeURIComponent("Medicines")}`;
 function medBox() {
   const m = bk.med; if (!m || bk.status !== "confirmed") return "";
