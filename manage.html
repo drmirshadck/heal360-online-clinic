@@ -100,22 +100,23 @@ const payTo = () => ({ upiId: (DOC && DOC.upiId) || (S.payment && S.payment.upiI
 
 /* UPI app opener help: some in-app browsers (Instagram, Facebook, Gmail) block UPI links; tell the patient what to do */
 function upiHelp(root){
-  const a = root.querySelector(".paylink"); if (!a || a._h) return; a._h = 1;
+  const g = root.querySelector(".upiapps"); if (!g || g._h) return; g._h = 1;
   const inApp = /Instagram|FBAN|FBAV|FB_IAB|Snapchat|Line\/|GSA\/|; wv\)|Gmail/i.test(navigator.userAgent);
   const n = document.createElement("p"); n.className = "small"; n.style.cssText = "margin:8px 0 0;color:#8a4b00;display:none;text-align:center";
-  n.innerHTML = "If your UPI app did not open, this page may be inside another app (Instagram, Facebook, WhatsApp, Gmail). Tap the <b>⋮</b> or share menu and choose <b>Open in Chrome / Safari</b>. Or copy the UPI ID below and pay from your UPI app, or scan the QR code from another phone.";
-  a.insertAdjacentElement("afterend", n);
+  n.innerHTML = "If the app did not open, this page may be inside another app (Instagram, Facebook, WhatsApp, Gmail). Tap the <b>⋮</b> or share menu and choose <b>Open in Chrome / Safari</b>. Or copy the UPI ID below and pay from your UPI app, or scan the QR code from another phone.";
+  g.insertAdjacentElement("afterend", n);
   if (inApp) n.style.display = "block";
-  a.addEventListener("click", () => { let left = false; const h = () => { if (document.hidden) left = true; }; document.addEventListener("visibilitychange", h);
-    setTimeout(() => { document.removeEventListener("visibilitychange", h); if (!left) n.style.display = "block"; }, 2000); });
+  g.querySelectorAll("a").forEach(a => a.addEventListener("click", () => { let left = false; const h = () => { if (document.hidden) left = true; }; document.addEventListener("visibilitychange", h);
+    setTimeout(() => { document.removeEventListener("visibilitychange", h); if (!left) n.style.display = "block"; }, 2500); }));
 }
 
 /* separate buttons for each UPI app: the plain upi:// link often opens WhatsApp Pay on Indian phones */
 function appLinks(u){
   const q = u.replace(/^upi:\/\/pay\?/, "");
-  return [["Google Pay", "tez://upi/pay?" + q], ["PhonePe", "phonepe://pay?" + q], ["Paytm", "paytmmp://pay?" + q], ["BHIM", "intent://pay?" + q + "#Intent;scheme=upi;package=in.org.npci.upiapp;end"]]
-    .map(a => `<a href="${a[1].replace(/&/g, "&amp;")}">${a[0]}</a>`).join("");
+  const A = [["Google Pay", "tez://upi/pay?" + q, "#1a73e8", "G"], ["PhonePe", "phonepe://pay?" + q, "#5f259f", "पे"], ["Paytm", "paytmmp://pay?" + q, "#00b9f1", "P"], ["BHIM", "intent://pay?" + q + "#Intent;scheme=upi;package=in.org.npci.upiapp;end", "#f58220", "B"]];
+  return A.map(a => `<a href="${a[1].replace(/&/g, "&amp;")}" style="display:flex;align-items:center;gap:10px;background:${a[2]};color:#fff;text-decoration:none;font-weight:700;font-size:16px;padding:12px 14px;border-radius:14px;box-shadow:0 4px 12px -6px #0006"><i style="flex:none;width:32px;height:32px;border-radius:50%;background:#fff;color:${a[2]};display:grid;place-items:center;font-style:normal;font-weight:800;font-size:16px">${a[3]}</i>${a[0]}</a>`).join("");
 }
+const appGrid = u => `<p style="margin:10px 0 8px;font-weight:700;text-align:center">Choose your UPI app</p><div class="upiapps" style="display:grid;grid-template-columns:1fr 1fr;gap:10px">${appLinks(u)}</div>`;
 const upiLink = () => `upi://pay?pa=${encodeURIComponent(payTo().upiId)}&pn=${encodeURIComponent(payTo().payeeName)}&am=${Number(bk.med.amount).toFixed(2)}&cu=INR&tn=${encodeURIComponent("Medicines")}`;
 function medBox() {
   const m = bk.med; if (!m || bk.status !== "confirmed") return "";
@@ -123,8 +124,7 @@ function medBox() {
   const u = payTo();
   if (!u.upiId) return `<div class="pay"><h2>Medicine payment</h2><div class="amt">₹${esc(m.amount)}</div><p class="small">${m.note ? esc(m.note) + ". " : ""}Please contact the clinic to pay.${contact()}</p></div>`;
   return `<div class="pay"><h2>Medicine payment</h2><div class="amt">₹${esc(m.amount)}</div>${m.note ? `<p class="small">${esc(m.note)}</p>` : ""}
-    <a class="pb paylink" href="${esc(upiLink())}">Pay ₹${esc(m.amount)} with UPI app</a>
-    <p class="small paylink" style="margin:6px 0 0">Phone opens WhatsApp? Tap your own app:</p><div class="paylink" style="gap:8px;justify-content:center;flex-wrap:wrap;margin:6px 0">${appLinks(upiLink()).replace(/<a /g, '<a style="border:1px solid #cfd8d6;border-radius:99px;padding:6px 14px;font-size:14px;text-decoration:none;color:inherit" ')}</div>
+    <div class="paylink" style="flex-direction:column;width:100%">${appGrid(upiLink())}</div>
     <div id="mq" aria-label="UPI QR code"></div>
     <p class="small">Pay to <b>${esc(u.payeeName)}</b><span class="u">${esc(u.upiId)}</span></p><button class="gb" id="mcp" style="padding:7px 16px;font-size:13.5px">Copy UPI ID</button>
     ${m.ref ? `<p class="small">You told us you paid (Ref ${esc(m.ref)}). The clinic will confirm shortly.</p>`
