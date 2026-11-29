@@ -62,9 +62,13 @@ export async function sendWhatsApp(env, doc, b, kind) {
   const m = waMessage(env, doc, b, kind); if (!m) return { skipped: true };
   const to = String(m.doctor ? doc.whatsapp : b.phone || "").replace(/\D/g, "");
   if (to.length < 10) return { skipped: true };
-  const r = await fetch(`https://graph.facebook.com/v21.0/${encodeURIComponent(env.WA_PHONE_ID)}/messages`, {
+  /* Default = Meta's own address. To send through Fast2SMS (same message format), set the plain variables
+     WA_API_BASE = "https://www.fast2sms.com/dev/whatsapp/v26.0" and WA_AUTH_STYLE = "raw", and put the Fast2SMS API key in the secret WA_TOKEN. */
+  const base = String(env.WA_API_BASE || "https://graph.facebook.com/v21.0").replace(/\/+$/, "");
+  const auth = env.WA_AUTH_STYLE === "raw" ? env.WA_TOKEN : "Bearer " + env.WA_TOKEN;
+  const r = await fetch(`${base}/${encodeURIComponent(env.WA_PHONE_ID)}/messages`, {
     method: "POST",
-    headers: { Authorization: "Bearer " + env.WA_TOKEN, "Content-Type": "application/json" },
+    headers: { Authorization: auth, "Content-Type": "application/json" },
     body: JSON.stringify({ messaging_product: "whatsapp", to, type: "template",
       template: { name: m.name, language: { code: env.WA_TEMPLATE_LANG || "en" },
         components: [{ type: "body", parameters: m.params.map(t => ({ type: "text", text: clean(t) })) }] } })

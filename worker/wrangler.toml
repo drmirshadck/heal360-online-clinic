@@ -18,6 +18,8 @@ CLINIC_WHATSAPP = "917511136045"
 # WhatsApp messages to patients (confirmation, reminders, medicine payment): ON since 29 Nov 2026 (clinic number Connected, templates approved)
 WA_ENABLED = "true"
 WA_PHONE_ID = "1441507392384932"             # phone-number id from Meta WhatsApp Manager
+WA_API_BASE = "https://www.fast2sms.com/dev/whatsapp/v26.0"   # messages go through Fast2SMS
+WA_AUTH_STYLE = "raw"                          # Fast2SMS wants the key without "Bearer"
 EMAIL_PROVIDER = "zeptomail"
 EMAIL_FROM = "care@heal360homoeopathy.com"
 ZEPTO_HOST = "cpaas.zoho.com"
