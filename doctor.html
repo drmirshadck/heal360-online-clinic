@@ -11,6 +11,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@600;700&family=Nunito+Sans:wght@400;600;700&family=Google+Sans+Flex:wght@300;400;500;600&family=DM+Sans:wght@300;400;500;700&display=swap" rel="stylesheet">
 <script>document.write('<script src="config.js?v=' + Date.now() + '"><\/script>')</script>
+<script src="inbox-panel.js" defer></script>
 <script src="install.js" defer></script><!-- always the newest settings -->
 <!-- Standard package: the doctor's private page. Details come from config.js; secrets stay in the Cloudflare helper. -->
 <style>
@@ -108,7 +109,7 @@
 </style>
 </head>
 <body>
-<header><a class="hlogo" href="./" aria-label="Heal 360 home"><img src="logo-real/heal360-logo-dark.png?v=5" alt="Heal 360 Homoeopathic Online Clinic" width="1100" height="579"></a><div class="hwho" style="display:flex;align-items:center;gap:11px;min-width:0"><img id="dp" alt="" hidden style="width:46px;height:46px;border-radius:50%;object-fit:cover;object-position:center top;border:2px solid rgba(255,255,255,.7);flex:none;background:#fff"><div style="min-width:0"><b id="dn"></b><small>Doctor dashboard</small></div></div><div style="display:flex;gap:6px;align-items:center"><a class="hbtn" href="inbox.html" id="waLink" style="text-decoration:none">WhatsApp</a><a class="hbtn" href="#" data-install hidden style="text-decoration:none">Install app</a><a class="hbtn" href="./" style="text-decoration:none">Home</a><span id="hdrBtns" hidden><button class="hbtn" id="refresh">Refresh</button> <button class="hbtn" id="logout">Log out</button></span></div></header>
+<header><a class="hlogo" href="./" aria-label="Heal 360 home"><img src="logo-real/heal360-logo-dark.png?v=5" alt="Heal 360 Homoeopathic Online Clinic" width="1100" height="579"></a><div class="hwho" style="display:flex;align-items:center;gap:11px;min-width:0"><img id="dp" alt="" hidden style="width:46px;height:46px;border-radius:50%;object-fit:cover;object-position:center top;border:2px solid rgba(255,255,255,.7);flex:none;background:#fff"><div style="min-width:0"><b id="dn"></b><small>Doctor dashboard</small></div></div><div style="display:flex;gap:6px;align-items:center"><a class="hbtn" href="doctor.html#messages" id="waLink" style="text-decoration:none">WhatsApp</a><a class="hbtn" href="#" data-install hidden style="text-decoration:none">Install app</a><a class="hbtn" href="./" style="text-decoration:none">Home</a><span id="hdrBtns" hidden><button class="hbtn" id="refresh">Refresh</button> <button class="hbtn" id="logout">Log out</button></span></div></header>
 <main id="main"></main>
 <dialog id="dlg"><h3>Decline this booking?</h3><p class="note">The patient gets an email that the booking was declined. If they already paid, refund them by UPI.</p><textarea id="reason">The doctor is not available at this time. Please book another slot.</textarea><div class="acts"><button class="btn ghost" id="dNo">Keep it</button><button class="btn no" id="dYes">Decline</button></div></dialog>
 <dialog id="mdlg"><h3 id="mTitle">Medicine amount</h3><p class="note" id="mSub"></p>
@@ -143,7 +144,7 @@ applyMe();
 if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(() => {});
 
 const store = { get(){ try { return localStorage.getItem("docToken") || ""; } catch(e){ return ""; } }, set(v){ try { v ? localStorage.setItem("docToken", v) : localStorage.removeItem("docToken"); } catch(e){} } };
-let token = store.get(), data = { pending: [], upcoming: [] }, tab = "pending", timer = null;
+let token = store.get(), data = { pending: [], upcoming: [] }, tab = location.hash === "#messages" ? "messages" : "pending", timer = null, waUnread = 0;
 
 function toast(t){ const el = $("toast"); el.textContent = t; el.classList.add("on"); clearTimeout(el._t); el._t = setTimeout(() => el.classList.remove("on"), 2600); }
 async function api(path, opts = {}) {
@@ -171,6 +172,7 @@ function showLogin(msg) {
 }
 function logout(){ token = ""; store.set(""); me = null; meStore.set(null); applyMe(); clearInterval(timer); showLogin(); }
 $("logout").onclick = logout;
+{ const wl = $("waLink"); if (wl) wl.onclick = e => { if (token) { e.preventDefault(); tab = "messages"; history.replaceState(null, "", "#messages"); render(); } }; }
 $("refresh").onclick = () => load(true);
 
 /* ---------- dashboard ---------- */
@@ -185,7 +187,12 @@ const phoneDigits = p => String(p).replace(/\D/g, "");
 
 function start(){ $("hdrBtns").hidden = false; load(); clearInterval(timer); timer = setInterval(() => document.visibilityState === "visible" && load(), 60000); }
 async function load(manual) {
-  try { data = await api("/bookings"); render(); if (manual) toast("Up to date"); }
+  try {
+    data = await api("/bookings");
+    if (data.own && window.HealInbox) window.HealInbox.count(api).then(n => { waUnread = n; const b = document.querySelector('[data-t="messages"]'); if (b && tab !== "messages") b.innerHTML = "Messages" + (n ? `<span class="n">${n}</span>` : ""); });
+    if (tab === "messages" && $("wi") && !manual) return;                    // do not redraw while a chat is open
+    render(); if (manual) toast("Up to date");
+  }
   catch (e) { if (token) { $("main").innerHTML = `<div class="empty">${esc(e.message)}<br><br><button class="btn" onclick="location.reload()">Try again</button></div>`; } }
 }
 function render() {
@@ -204,9 +211,10 @@ function render() {
       <button class="tab" role="tab" data-t="pending" aria-selected="${tab === "pending"}">Requests${p ? `<span class="n">${p}</span>` : ""}</button>
       <button class="tab" role="tab" data-t="upcoming" aria-selected="${tab === "upcoming"}">Upcoming${u ? `<span class="n">${u}</span>` : ""}</button>
       ${data.own ? `<button class="tab" role="tab" data-t="medicine" aria-selected="${tab === "medicine"}">Medicine${medDue() ? `<span class="n">${medDue()}</span>` : ""}</button>` : ""}
+      ${data.own ? `<button class="tab" role="tab" data-t="messages" aria-selected="${tab === "messages"}">Messages${waUnread ? `<span class="n">${waUnread}</span>` : ""}</button>` : ""}
       ${data.own ? `<button class="tab" role="tab" data-t="timetable" aria-selected="${tab === "timetable"}">Timetable</button>` : ""}
     </div>
-    ${tab === "timetable" ? `<div id="tt" class="tt"><div class="empty">Loading timetable…</div></div>` : tab === "medicine" ? medTab() : list.length ? list.map(card).join("") : `<div class="empty">${tab === "pending" ? "No new requests. You'll be notified when a patient books." : "No upcoming consultations."}</div>`}
+    ${tab === "messages" ? `<div id="wi"></div>` : tab === "timetable" ? `<div id="tt" class="tt"><div class="empty">Loading timetable…</div></div>` : tab === "medicine" ? medTab() : list.length ? list.map(card).join("") : `<div class="empty">${tab === "pending" ? "No new requests. You'll be notified when a patient books." : "No upcoming consultations."}</div>`}
     <p class="note" style="text-align:center;margin-top:10px">Times are in India time (IST). Updates every minute.</p>`;
   document.querySelectorAll("[data-t]").forEach(b => b.onclick = () => { tab = b.dataset.t; render(); });
   document.querySelectorAll("[data-ok]").forEach(b => b.onclick = () => confirmB(b));
@@ -221,6 +229,7 @@ function render() {
   if ($("nb")) $("nb").onclick = enablePush;
   if ($("ib")) $("ib").onclick = instantCall;
   if (tab === "timetable") loadTT();
+  if (tab === "messages" && window.HealInbox && $("wi")) window.HealInbox.mount($("wi"), { api, toast, onCount: n => { if (n !== waUnread) { waUnread = n; const b = document.querySelector('[data-t="messages"]'); if (b) b.innerHTML = "Messages" + (n ? `<span class="n">${n}</span>` : ""); } } });
 }
 function card(b) {
   const ref = b.utr || upiRef(b.notes), ph = phoneDigits(b.phone);

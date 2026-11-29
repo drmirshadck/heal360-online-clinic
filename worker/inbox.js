@@ -75,7 +75,7 @@ async function verifySignature(env, raw, header) {
 }
 
 /* Meta calls this URL: GET once to verify it, POST for every reply. onNew() lets the main worker send a phone alert. */
-export async function inboxWebhook(req, env, url, onNew) {
+export async function inboxWebhook(req, env, url, onNew, lookup) {
   if (req.method === "GET") {
     const ok = url.searchParams.get("hub.mode") === "subscribe" && env.WA_VERIFY_TOKEN && safeEq(url.searchParams.get("hub.verify_token") || "", env.WA_VERIFY_TOKEN);
     return ok ? new Response(url.searchParams.get("hub.challenge") || "", { status: 200 }) : new Response("Forbidden", { status: 403 });
@@ -86,7 +86,7 @@ export async function inboxWebhook(req, env, url, onNew) {
   const keyOk = env.INBOX_KEY && safeEq(req.headers.get("x-inbox-key") || "", env.INBOX_KEY);
   if (!keyOk && !(await verifySignature(env, raw, req.headers.get("x-hub-signature-256")))) return new Response("Forbidden", { status: 403 });
   let data = {}; try { data = JSON.parse(raw); } catch (e) {}
-  let fresh = 0;
+  let fresh = 0; const targets = new Set();
   for (const en of data.entry || []) for (const ch of en.changes || []) {
     const v = ch.value || {}; if (ch.field && ch.field !== "messages") continue;
     const names = {}; for (const c of v.contacts || []) names[phoneKey(c.wa_id)] = clip(c.profile && c.profile.name, 80);
@@ -94,11 +94,13 @@ export async function inboxWebhook(req, env, url, onNew) {
       const phone = phoneKey(m.from); if (phone.length < 8) continue;
       const t = (await load(env, phone)) || { phone, name: "", msgs: [], unread: 0, lastIn: 0 };
       if (t.msgs.some(x => x.id === m.id)) continue;                       // Meta can send the same message twice
+      if (!t.doc && lookup) { try { t.doc = (await lookup(phone)) || ""; } catch (e) { t.doc = t.doc || ""; } }   // which doctor does this patient belong to? ("" = no booking yet)
       const at = (+m.timestamp || Math.floor(Date.now() / 1000)) * 1000;
       t.msgs.push({ id: m.id, d: "in", text: textOf(m), at });
       t.name = names[phone] || t.name; t.lastIn = Math.max(t.lastIn || 0, at); t.unread = (t.unread || 0) + 1;
       t.msgs = t.msgs.slice(-200);
       await save(env, t); fresh++;
+      targets.add(t.claim && t.claim.id ? t.claim.id : (t.doc || ""));   // who gets the phone alert: the doctor handling it, else the patient's doctor, else everybody ("")
     }
     for (const s of v.statuses || []) {                                     // delivered / read / failed for our replies
       const phone = phoneKey(s.recipient_id); const t = phone && await load(env, phone); if (!t) continue;
@@ -106,37 +108,49 @@ export async function inboxWebhook(req, env, url, onNew) {
       if (m.st !== s.status) { m.st = s.status; await save(env, t); }
     }
   }
-  if (fresh && onNew) await onNew(fresh);
+  if (fresh && onNew) await onNew(fresh, [...targets]);
   return new Response("ok", { status: 200 });
 }
 
 export const isInboxPath = p => p.startsWith("/inbox/");
 
 /* doc = the doctor who is logged in (checked by the main worker with her own PIN session) */
-export async function inboxRoute(req, env, p, doc) {
+export async function inboxRoute(req, env, p, doc, docs = [], lookup = null) {
+  const nameOf = id => (docs.find(d => d.id === id) || {}).name || "";
   const M = req.method;
   const body = async () => { try { return await req.json(); } catch (e) { throw err(400, "Bad request."); } };
   if (p === "/inbox/threads" && M === "GET") {
     const l = await env.PUSH.list({ prefix: "wa:t:", limit: 200 });
-    const rows = [];
+    const rows = []; let looked = 0;
     for (const k of l.keys) {
       const t = await unseal(env, await env.PUSH.get(k.name)); if (!t || !t.msgs.length) continue;
+      if (t.doc === undefined && lookup && looked < 10) { looked++; try { t.doc = (await lookup(t.phone)) || ""; await save(env, t); } catch (e) {} }   // older chats: find the patient's doctor once
       const last = t.msgs[t.msgs.length - 1];
-      rows.push({ phone: t.phone, name: t.name || "", unread: t.unread || 0, last: clip(last.text, 90), lastDir: last.d, at: last.at, open: Date.now() - (t.lastIn || 0) < WINDOW_MS });
+      rows.push({ phone: t.phone, name: t.name || "", unread: t.unread || 0, last: clip(last.text, 90), lastDir: last.d, at: last.at, open: Date.now() - (t.lastIn || 0) < WINDOW_MS,
+        doc: t.doc || "", docName: nameOf(t.doc), claim: t.claim || null });
     }
     rows.sort((a, b) => b.at - a.at);
-    return json({ threads: rows, me: doc.name || "" });
+    return json({ threads: rows, me: doc.name || "", meId: doc.id || "" });
   }
   if (p === "/inbox/thread" && M === "GET") {
     const phone = phoneKey(new URL(req.url).searchParams.get("p"));
     const t = await load(env, phone); if (!t) throw err(404, "This chat was not found.");
     if (t.unread) { t.unread = 0; await save(env, t); }
-    return json({ phone: t.phone, name: t.name || "", msgs: t.msgs, open: Date.now() - (t.lastIn || 0) < WINDOW_MS, until: (t.lastIn || 0) + WINDOW_MS });
+    return json({ phone: t.phone, name: t.name || "", msgs: t.msgs, open: Date.now() - (t.lastIn || 0) < WINDOW_MS, until: (t.lastIn || 0) + WINDOW_MS,
+      doc: t.doc || "", docName: nameOf(t.doc), claim: t.claim || null, meId: doc.id || "" });
   }
   if (p === "/inbox/read" && M === "POST") {
     const { phone } = await body(); const t = await load(env, phone);
     if (t && t.unread) { t.unread = 0; await save(env, t); }
     return json({ ok: true });
+  }
+  if (p === "/inbox/claim" && M === "POST") {                // "I'll take this" / "Release"
+    const { phone, release } = await body();
+    const t = await load(env, phone); if (!t) throw err(404, "This chat was not found.");
+    if (release) { if (t.claim && t.claim.id === doc.id) { delete t.claim; await save(env, t); } return json({ ok: true, claim: t.claim || null }); }
+    if (t.claim && t.claim.id !== doc.id) throw err(409, (t.claim.name || "Another doctor") + " is already handling this chat.");
+    t.claim = { id: doc.id, name: doc.name || "", at: Date.now() }; await save(env, t);
+    return json({ ok: true, claim: t.claim });
   }
   if (p === "/inbox/reply" && M === "POST") {
     const { phone, text } = await body();
@@ -156,7 +170,9 @@ export async function inboxRoute(req, env, p, doc) {
     if (!r.ok) { console.log("inbox reply failed", r.status, (await r.text()).slice(0, 200)); throw err(502, "WhatsApp could not send this message. Please try again."); }
     const j = await r.json().catch(() => ({}));
     t.msgs.push({ id: (j.messages && j.messages[0] && j.messages[0].id) || "out" + Date.now(), d: "out", text: out, by: who, at: Date.now(), st: "sent" });
-    t.msgs = t.msgs.slice(-200); await save(env, t);
+    t.msgs = t.msgs.slice(-200);
+    if (!t.claim) t.claim = { id: doc.id, name: who, at: Date.now() };       // answering a chat means you are handling it
+    await save(env, t);
     return json({ ok: true });
   }
   throw err(404, "Not found.");

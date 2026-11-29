@@ -1,6 +1,6 @@
 /* Service worker: lets the site install as an app and shows the doctor's booking notifications.
    Always loads the latest website from the internet; keeps a copy of the main pages for offline opening. */
-const CACHE = "doc-v7";
+const CACHE = "doc-v8";
 const CORE = ["./", "index.html", "doctor.html", "consult.html", "style.css", "app.js", "config.js", "qrcode.js", "icons/icon-192.png", "install.js"];
 
 self.addEventListener("install", e => { e.waitUntil(caches.open(CACHE).then(c => c.addAll(CORE)).catch(() => {})); self.skipWaiting(); });
@@ -37,7 +37,7 @@ self.addEventListener("push", e => {
     } catch (err) {}
     const [t0, body] = TEXT[kind];
     const title = who ? t0 + " · " + who : t0;
-    await self.registration.showNotification(title, { body, icon: "icons/icon-192.png", badge: "icons/icon-192.png", tag: "booking", renotify: true, data: { url: kind === "message" ? "inbox.html" : "doctor.html" } });
+    await self.registration.showNotification(title, { body, icon: "icons/icon-192.png", badge: "icons/icon-192.png", tag: "booking", renotify: true, data: { url: kind === "message" ? "doctor.html#messages" : "doctor.html" } });
   })());
 });
 self.addEventListener("notificationclick", e => {

@@ -208,6 +208,16 @@ export class Calendar {
         return { title: t.name, length: t.length, confirm: t.confirm, phone: { required: true }, fields: [] };
       }
       case "fee": return await this.feeFor(s, a.phone);
+      case "findPhone": {       // WhatsApp inbox: has this phone number booked with this doctor? (newest booking time, or not found)
+        const key = String(a.phone || "").replace(/\D/g, "").slice(-10);
+        if (key.length < 10) return { found: false };
+        const rows = this.sql.exec(`SELECT start, enc FROM bookings ORDER BY start DESC LIMIT 300`).toArray();
+        for (const r of rows) {
+          const p = await this.open(r.enc);
+          if (p && String(p.phone || "").replace(/\D/g, "").slice(-10) === key) return { found: true, start: r.start };
+        }
+        return { found: false };
+      }
       case "slots": {
         const t = this.typeOf(s, a.slug); if (!t) throw bad(404, "This consultation type is not open for online booking.");
         const from = Date.parse(a.from + "T00:00:00Z") - 14 * 3600e3;   // a little before, trimmed by tz grouping below
