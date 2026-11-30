@@ -15,6 +15,13 @@
 import { roomLink } from "./mail.js";
 
 export const waOn = env => String(env.WA_ENABLED) === "true" && !!env.WA_PHONE_ID && !!env.WA_TOKEN;
+/* Fast2SMS sends only to Indian numbers ("International message are restricted"), so a number from
+   anywhere else is left to email and to the doctor's own WhatsApp ("Send link" in the dashboard). */
+export const waReaches = (env, phone) => {
+  const d = String(phone || "").replace(/\D/g, "");
+  if (String(env.WA_INTERNATIONAL) === "true") return d.length >= 10;
+  return /^91[6-9]\d{9}$/.test(d) || /^[6-9]\d{9}$/.test(d);     // a bare 10-digit Indian mobile counts too
+};
 
 const clean = s => String(s ?? "").replace(/[\r\n\t]+/g, " ").replace(/ {2,}/g, " ").trim().slice(0, 300) || "-";
 function dt(iso, tz) {
@@ -73,6 +80,7 @@ export async function sendWhatsApp(env, doc, b, kind) {
       await env.PUSH.put("wa:sent", JSON.stringify(log.slice(0, 12)), { expirationTtl: 30 * 86400 });
     } catch (e) {}
   };
+  if (!waReaches(env, to)) { await note(0, "skipped: not an Indian number"); return { skipped: true, outsideIndia: true }; }
   const r = await fetch(`${base}/${encodeURIComponent(env.WA_PHONE_ID)}/messages`, {
     method: "POST",
     headers: { Authorization: auth, "Content-Type": "application/json" },

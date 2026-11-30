@@ -223,7 +223,7 @@ function render() {
       <h3>${paid ? "Booking request received!" : "Your appointment is booked!"}</h3>
       <p style="color:var(--muted)">${paid ? "We'll verify your UPI payment and confirm your appointment. A <b>confirmation email</b> with your video consultation link will be sent to" : "A <b>confirmation email</b> with your appointment details will be sent to"}</p>
       <p><b>${esc(st.email || "the email address you entered")}</b></p>
-      <p class="small">${paid ? "We'll also send the link to your WhatsApp number. " : ""}Please check your Spam / Junk folder if you don't see the email.</p>
+      <p class="small">${paid && !outsideIndia(f.phone) ? "We'll also send the link to your WhatsApp number. " : ""}Please check your Spam / Junk folder if you don't see the email.</p>
       <button class="btn btn-solid" id="ok">Close</button></div>`;
     $("#ok", box).onclick = closeSheet;
   }
@@ -299,6 +299,7 @@ function ownForm(t, paidLine) {
     <label class="f">Full name<input id="bn" autocomplete="name" value="${esc(f.name)}"></label>
     <label class="f">Email (your confirmation and video link come here)<input id="be" type="email" autocomplete="email" value="${esc(f.email)}"></label>
     <label class="f">WhatsApp number${phoneReq ? "" : " (optional)"}<input id="bp" type="tel" autocomplete="tel" inputmode="tel" value="${esc(f.phone)}"></label>
+    <p class="small" id="bpn" style="margin:-6px 0 10px;color:#8a5a12;display:none">Our WhatsApp updates reach Indian numbers only. Everything — your confirmation, your video link and your reminders — also comes by email, so nothing is missed.</p>
     ${(info.fields || []).map(fieldHtml).join("")}
     <label class="f">Anything the doctor should know? (optional)<textarea id="bnotes" placeholder="Main complaint, how long, current medicines">${esc(f.notes)}</textarea></label>
     <p class="err" id="e"></p>
@@ -307,6 +308,9 @@ function ownForm(t, paidLine) {
     f.name = $("#bn", box).value.trim(); f.email = $("#be", box).value.trim(); f.phone = $("#bp", box).value.trim(); f.notes = $("#bnotes", box).value.trim();
     (info.fields || []).forEach(x => { const el = $("#x_" + x.slug, box); if (el) f.extra[x.slug] = el.type === "checkbox" ? el.checked : el.value.trim(); });
   };
+  const outsideIndia = v => { const d = String(v || "").replace(/\D/g, ""); return d.length >= 10 && !(/^91[6-9]\d{9}$/.test(d) || /^[6-9]\d{9}$/.test(d)); };
+  const phoneHint = () => { const n = $("#bpn", box); if (n) n.style.display = outsideIndia($("#bp", box).value) ? "block" : "none"; };
+  $("#bp", box).addEventListener("input", phoneHint); phoneHint();
   $("#back", box).onclick = () => { save(); st.sub = ""; render(); };
   $("#go", box).onclick = async () => {
     save(); const e = $("#e", box), go = $("#go", box);
