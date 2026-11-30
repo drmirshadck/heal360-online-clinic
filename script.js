@@ -23,4 +23,4 @@ let k=0;setInterval(()=>{k=(k+1)%D.length;const d=D[k];$('#rdimg').src='img/'+d.
 /* hero doctors follow the mouse a little */
 const trio=$('#trio');matchMedia('(hover:hover)').matches&&trio.addEventListener('mousemove',e=>{const r=trio.getBoundingClientRect(),x=(e.clientX-r.left)/r.width-.5;trio.querySelectorAll('.fig img').forEach((im,i)=>im.style.transform=`translateX(${x*(10+i*4)}px)`)});
 })();
-(function(){const w=document.querySelector('.wa'),f=()=>w.classList.toggle('hide',scrollY<innerHeight*.8);f();addEventListener('scroll',f,{passive:true})})();
+(function(){const w=document.querySelector('.fabs');if(!w)return;const f=()=>w.classList.toggle('hide',scrollY<innerHeight*.8);f();addEventListener('scroll',f,{passive:true})})();
