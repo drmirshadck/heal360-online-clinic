@@ -37,6 +37,7 @@
     <a href="#steps">How it works</a>
     <a href="#fees">Fees</a>
     <a href="room.html">Consultation room</a>
+    <a href="articles.html">Health articles</a>
     <a href="#faq">Questions</a>
     <a href="#" data-install hidden>Install app</a>
   </nav>
@@ -171,6 +172,14 @@
     <p class="call">Or call / WhatsApp <a href="tel:+917511136045">+91 75111 36045</a></p>
   </div>
 </section>
+<section class="arts" id="articles" aria-label="Health articles" hidden>
+  <div class="wrap center">
+    <p class="eyebrow dark">From our doctors</p>
+    <h2>Health articles</h2>
+    <div class="agrid" id="homeArts"></div>
+    <p class="center" style="margin-top:26px"><a class="ghost2" href="articles.html">Read all articles</a></p>
+  </div>
+</section>
 <section class="social" id="social" aria-label="Follow Heal 360">
   <div class="wrap center">
     <p class="eyebrow dark">Follow us</p>
@@ -206,6 +215,24 @@
 <script src="qrcode.js"></script>
 <script src="booking.js"></script>
 <script src="install.js"></script>
+<script>
+/* latest health articles on the home page (hidden until there is at least one) */
+(function () {
+  const H = (window.SITE && window.SITE.helper && window.SITE.helper.url) || "";
+  const sec = document.getElementById("articles"), box = document.getElementById("homeArts");
+  if (!H || !box) return;
+  const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+  fetch(H + "/articles").then(r => r.json()).then(j => {
+    const a = (j.articles || []).slice(0, 3);
+    if (!a.length) return;
+    box.innerHTML = a.map(x => `<a class="acard" href="article.html?id=${encodeURIComponent(x.id)}">
+      ${x.cover ? `<img class="ph" src="${H}/article-img?id=${encodeURIComponent(x.id)}&n=0&v=${x.up}" alt="" loading="lazy">` : `<div class="ph none">\u271A</div>`}
+      <div class="in"><h3>${esc(x.title)}</h3><p>${esc(x.summary || "")}</p><div class="by">${esc(x.docName)}</div></div></a>`).join("");
+    sec.hidden = false;
+  }).catch(() => {});
+})();
+</script>
+
 <script>
 (function(){try{var T=(window.SITE&&SITE.consultations&&SITE.consultations.types)||[],g=document.getElementById("feegrid");if(!g)return;
 var by=function(k){return T.filter(function(x){return x.calSlug===k})[0]||{fee:0}};

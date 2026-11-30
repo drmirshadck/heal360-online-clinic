@@ -244,7 +244,7 @@ export async function inboxRoute(req, env, p, doc, docs = [], lookup = null, not
     await save(env, t);
     return json({ ok: true });
   }
-  if (p === "/inbox/media-debug" && M === "GET") return json(JSON.parse((await env.PUSH.get("wa:dbg")) || "{}"));
+  if (p === "/inbox/media-debug" && M === "GET") return json({ media: JSON.parse((await env.PUSH.get("wa:dbg")) || "{}"), sent: (await env.PUSH.get("wa:sent", "json")) || [] });
   if (p === "/inbox/media" && M === "GET") {
     const u = new URL(req.url), phone = phoneKey(u.searchParams.get("p") || ""), id = u.searchParams.get("id") || "";
     const t = await load(env, phone); if (!t) throw err(404, "This chat was not found.");

@@ -44,6 +44,7 @@ import { emailPatient, emailDoctor } from "./mail.js";
 import { inboxWebhook, inboxRoute, isInboxPath } from "./inbox.js";
 import { sendWhatsApp } from "./whatsapp.js";
 import { isVideoPath, videoRoute } from "./video.js";
+import { isArticlePublic, isArticleDoctor, articlePublic, articleDoctor } from "./articles.js";
 export { Room } from "./video.js";        // OWN VIDEO (Durable Object, one per consultation)
 export { Calendar } from "./calendar.js";   // OWN CALENDAR (Durable Object, one per doctor)
 
@@ -80,6 +81,8 @@ async function route(req, env, url, fromSite, ctx) {
   if (p === "/vapid" && M === "GET") return json({ key: env.PLAN === "starter" ? "" : (env.VAPID_PUBLIC_KEY || "") });
   if (p === "/last-event" && M === "GET") return json((await env.PUSH.get("lastEvent", "json")) || {});
 
+  if (isArticlePublic(p)) return articlePublic(req, env, url, p);          // health articles the doctors write, read by the website
+
   // everything below is for the doctor's own website only
   if (!fromSite) throw err(403, "Not allowed.");
   if (p === "/login" && M === "POST") return login(req, env);
@@ -90,6 +93,7 @@ async function route(req, env, url, fromSite, ctx) {
 
   const doc = await requireSession(req, env);
   if (isInboxPath(p)) return inboxRoute(req, env, p, doc, doctors(env), ph => doctorForPhone(env, ph), ids => waAlert(env, ctx, ids));   // WhatsApp inbox: every doctor opens it with her own PIN
+  if (isArticleDoctor(p)) return articleDoctor(req, env, url, p, doc);
   if (own && isOwnDoctor(p)) return ownDoctor(req, env, url, p, doc, hooks(env, ctx));
   if (p === "/bookings" && M === "GET") return bookings(env, doc);
   if (p === "/confirm" && M === "POST") {

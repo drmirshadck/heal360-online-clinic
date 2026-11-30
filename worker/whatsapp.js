@@ -66,6 +66,13 @@ export async function sendWhatsApp(env, doc, b, kind) {
      WA_API_BASE = "https://www.fast2sms.com/dev/whatsapp/v26.0" and WA_AUTH_STYLE = "raw", and put the Fast2SMS API key in the secret WA_TOKEN. */
   const base = String(env.WA_API_BASE || "https://graph.facebook.com/v21.0").replace(/\/+$/, "");
   const auth = env.WA_AUTH_STYLE === "raw" ? env.WA_TOKEN : "Bearer " + env.WA_TOKEN;
+  const note = async (status, detail) => {                       // a short record of the last few sends, so a missing message can be traced (no patient details, only the last 4 digits)
+    try {
+      const log = (await env.PUSH.get("wa:sent", "json")) || [];
+      log.unshift({ at: Date.now(), kind, tpl: m.name, to: "…" + to.slice(-4), status, detail: String(detail || "").slice(0, 160) });
+      await env.PUSH.put("wa:sent", JSON.stringify(log.slice(0, 12)), { expirationTtl: 30 * 86400 });
+    } catch (e) {}
+  };
   const r = await fetch(`${base}/${encodeURIComponent(env.WA_PHONE_ID)}/messages`, {
     method: "POST",
     headers: { Authorization: auth, "Content-Type": "application/json" },
@@ -73,6 +80,7 @@ export async function sendWhatsApp(env, doc, b, kind) {
       template: { name: m.name, language: { code: env.WA_TEMPLATE_LANG || "en" },
         components: [{ type: "body", parameters: m.params.map(t => ({ type: "text", text: clean(t) })) }] } })
   });
-  if (!r.ok) throw new Error("whatsapp " + r.status + " " + (await r.text()).slice(0, 200));
+  if (!r.ok) { const t = (await r.text()).slice(0, 200); await note(r.status, t); throw new Error("whatsapp " + r.status + " " + t); }
+  await note(200, "sent");
   return { ok: true };
 }
