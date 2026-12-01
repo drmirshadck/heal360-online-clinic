@@ -246,6 +246,11 @@ const DOC = {
   qual: DD.title || DD.qualification || SD.role || "",
   reg: DD.reg || SD.reg || (regItem ? regItem.text : "")
 };
+/* the doctor's title often already ends with "TCMC Reg. 10829"; show the number once, never as a bare line */
+if (DOC.reg) {
+  const n = String(DOC.reg).replace(/\D/g, "");
+  DOC.reg = (n && DOC.qual && DOC.qual.replace(/\D/g, "").includes(n)) ? "" : (/reg/i.test(DOC.reg) ? DOC.reg : "TCMC Reg. " + DOC.reg);
+}
 const CLINIC = C.clinicName || B.title || DOC.name;
 const WA = String(C.whatsapp || "").replace(/\D/g, "");
 const LOGO = '<span style="display:inline-grid;place-items:center;width:34px;height:34px;border-radius:50%;background:#fff;flex:none"><img src="logo-real/mark-256.png" width="26" height="26" alt=""></span>';
